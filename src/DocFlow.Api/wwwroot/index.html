@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocFlow – document intake and approval</title>
+<style>
+  :root { --ink:#1b2430; --muted:#64748b; --line:#e2e8f0; --bg:#f6f8fb; --card:#fff; --brand:#2f5bea;
+          --received:#64748b; --review:#b7791f; --approved:#15803d; --rejected:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#111a2b; color:#fff; padding:14px 28px; display:flex; align-items:center; gap:24px; }
+  header h1 { font-size:18px; margin:0; letter-spacing:.2px; }
+  header h1 span { color:#8fb0ff; }
+  header .who { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:13px; color:#cbd5e1; }
+  header .who input { padding:6px 10px; border-radius:6px; border:1px solid #3b4a66; background:#1a2640; color:#fff; width:170px; }
+  main { max-width:1180px; margin:22px auto; padding:0 20px; display:grid; grid-template-columns:1fr 380px; gap:20px; align-items:start; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { margin:0 0 12px; font-size:15px; }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  select, input[type=text], input[type=search] { padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  input[type=search] { flex:1; min-width:140px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:9px 8px; border-bottom:1px solid #eef2f7; vertical-align:top; }
+  tbody tr { cursor:pointer; } tbody tr:hover { background:#f3f6fd; } tbody tr.sel { background:#e8eefc; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; color:#fff; }
+  .Received { background:var(--received); } .InReview { background:var(--review); }
+  .Approved { background:var(--approved); } .Rejected { background:var(--rejected); }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  button { font:inherit; padding:7px 12px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  button.good { background:var(--approved); color:#fff; border-color:var(--approved); }
+  button.bad { background:#fff; color:var(--rejected); border-color:#f0b4b4; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .field { display:block; margin-bottom:8px; } .field label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+  .field input, .field select { width:100%; }
+  .stamp { margin:12px 0; padding:12px; border:2px dashed; border-radius:8px; text-align:center; }
+  .stamp.stamp-Approved { border-color:var(--approved); color:var(--approved); } .stamp.stamp-Rejected { border-color:var(--rejected); color:var(--rejected); }
+  .stamp .code { font:700 18px ui-monospace,Menlo,Consolas,monospace; letter-spacing:1px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 0 8px; } dt { color:var(--muted); } dd { margin:0; word-break:break-word; }
+  ol.timeline { list-style:none; margin:8px 0 0; padding:0 0 0 14px; border-left:2px solid var(--line); }
+  ol.timeline li { margin:0 0 10px; padding-left:10px; position:relative; }
+  ol.timeline li::before { content:""; position:absolute; left:-20px; top:5px; width:10px; height:10px; border-radius:50%; background:var(--brand); border:2px solid #fff; }
+  .msg { margin-top:10px; padding:8px 10px; border-radius:6px; font-size:13px; } .msg.err { background:#fdecec; color:#8a1f1f; } .msg.ok { background:#e8f6ee; color:#14532d; }
+  footer { max-width:1180px; margin:0 auto 24px; padding:0 20px; color:var(--muted); font-size:12px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Doc<span>Flow</span> <span style="color:#94a3b8;font-weight:400">· intake and approval</span></h1>
+  <div class="who"><label for="actor">Acting as</label><input id="actor" type="text" value="Priya Nair" autocomplete="off"></div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Documents</h2>
+      <div class="filters">
+        <select id="fStatus"><option value="">All statuses</option><option>Received</option><option>InReview</option><option>Approved</option><option>Rejected</option></select>
+        <select id="fCategory"><option value="">All categories</option><option>Invoice</option><option>Contract</option><option>PurchaseOrder</option><option>LeaveRequest</option><option>Other</option></select>
+        <input id="fSearch" type="search" placeholder="Search title…">
+      </div>
+      <table>
+        <thead><tr><th>Title</th><th>Category</th><th>Status</th><th>Submitted by</th><th>Reviewer</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="count" class="muted small"></p>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <h2>Upload a document</h2>
+      <form id="upload">
+        <div class="field"><label>Title</label><input name="Title" type="text" required minlength="2" placeholder="e.g. Invoice 2026-0501"></div>
+        <div class="field"><label>Category</label>
+          <select name="Category"><option>Invoice</option><option>Contract</option><option>PurchaseOrder</option><option>LeaveRequest</option><option selected>Other</option></select></div>
+        <div class="field"><label>File (.pdf .png .jpg .txt, up to 10 MB)</label><input name="File" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required></div>
+        <button class="primary" type="submit">Upload as <span id="submitterName"></span></button>
+        <div id="uploadMsg"></div>
+      </form>
+    </div>
+  </section>
+
+  <aside class="card" id="detail"><h2>Document</h2><p class="muted">Select a document to see its history and actions.</p></aside>
+</main>
+<footer>Fictional sample data. Version 1 has no sign-in: the name above is only used to record who acted.</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let selectedId = null;
+
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k === 'class') node.className = v; else node[k] = v; }
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+const fmt = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const badge = (status) => el('span', { class: 'badge ' + status, textContent: status === 'InReview' ? 'In review' : status });
+const actor = () => $('actor').value.trim();
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (res.ok) return res.headers.get('content-type')?.includes('json') ? res.json() : res;
+  let detail = res.statusText;
+  try { const p = await res.json(); detail = p.detail || p.title || (p.errors && Object.values(p.errors).flat().join(' ')) || detail; } catch {}
+  throw new Error(detail);
+}
+
+async function loadList() {
+  const q = new URLSearchParams({ pageSize: 50 });
+  if ($('fStatus').value) q.set('status', $('fStatus').value);
+  if ($('fCategory').value) q.set('category', $('fCategory').value);
+  if ($('fSearch').value.trim()) q.set('search', $('fSearch').value.trim());
+  const page = await api('/api/documents?' + q);
+  const rows = $('rows'); rows.replaceChildren();
+  for (const d of page.items) {
+    const tr = el('tr', { class: d.id === selectedId ? 'sel' : '' },
+      el('td', {}, el('strong', { textContent: d.title }), el('div', { class: 'muted small', textContent: d.originalFileName })),
+      el('td', { textContent: d.category }), el('td', {}, badge(d.status)),
+      el('td', { textContent: d.submittedBy }), el('td', { textContent: d.reviewer ?? '—' }));
+    tr.onclick = () => { selectedId = d.id; loadList(); loadDetail(); };
+    rows.append(tr);
+  }
+  $('count').textContent = page.total + ' document' + (page.total === 1 ? '' : 's');
+}
+
+async function loadDetail(message) {
+  const box = $('detail'); box.replaceChildren(el('h2', { textContent: 'Document' }));
+  if (!selectedId) { box.append(el('p', { class: 'muted', textContent: 'Select a document to see its history and actions.' })); return; }
+  const d = await api('/api/documents/' + selectedId);
+  box.append(el('h3', { textContent: d.title, style: 'margin:0 0 6px' }), badge(d.status));
+  if (d.stampCode) {
+    const s = el('div', { class: 'stamp stamp-' + d.status },
+      el('div', { class: 'small', textContent: d.status === 'Approved' ? 'APPROVED · ELECTRONIC STAMP' : 'REJECTED · ELECTRONIC STAMP' }),
+      el('div', { class: 'code', textContent: d.stampCode }));
+    box.append(s);
+  }
+  const dl = el('dl');
+  for (const [k, v] of [['Category', d.category], ['File', d.originalFileName + ' · ' + Math.ceil(d.sizeBytes / 1024) + ' KB'],
+      ['Submitted by', d.submittedBy], ['Reviewer', d.reviewer ?? '—'], ['SHA-256', d.contentSha256.slice(0, 16) + '…']])
+    dl.append(el('dt', { textContent: k }), el('dd', { textContent: v }));
+  box.append(dl);
+
+  const row = el('div', { class: 'row' });
+  const act = (label, cls, enabled, fn) => { const b = el('button', { class: cls, textContent: label, disabled: !enabled }); b.onclick = fn; row.append(b); };
+  act('Start review', 'primary', d.status === 'Received', () => run('start-review', { reviewer: actor() }));
+  act('Approve', 'good', d.status === 'InReview', () => run('approve', { decidedBy: actor(), comment: prompt('Comment (optional)') || null }));
+  act('Reject', 'bad', d.status === 'InReview', () => { const c = prompt('Reason for rejection (required)'); if (c) run('reject', { decidedBy: actor(), comment: c }); });
+  const dl2 = el('a', { href: '/api/documents/' + d.id + '/content', textContent: 'Download' }); dl2.className = 'small'; dl2.style.alignSelf = 'center';
+  row.append(dl2);
+  box.append(row);
+
+  if (d.stampCode) {
+    const v = el('button', { textContent: 'Verify stamp and file', style: 'margin-top:10px' });
+    const out = el('div');
+    v.onclick = async () => {
+      const r = await api('/api/documents/' + d.id + '/verify');
+      out.replaceChildren(el('div', { class: 'msg ' + (r.stampValid && r.contentIntact ? 'ok' : 'err'),
+        textContent: (r.stampValid ? 'Stamp valid. ' : 'Stamp does NOT match. ') + (r.contentIntact ? 'File unchanged since upload.' : 'File changed or missing.') }));
+    };
+    box.append(v, out);
+  }
+
+  if (message) box.append(el('div', { class: 'msg ' + message.kind, textContent: message.text }));
+
+  box.append(el('h3', { textContent: 'History', style: 'margin:16px 0 0' }));
+  const ol = el('ol', { class: 'timeline' });
+  for (const e of d.history) {
+    const title = e.from === e.to ? e.to : e.from + ' → ' + e.to;
+    ol.append(el('li', {}, el('strong', { textContent: title }),
+      el('div', { class: 'small muted', textContent: e.actor + ' · ' + fmt(e.at) }),
+      ...(e.comment ? [el('div', { class: 'small', textContent: '“' + e.comment + '”' })] : []),
+      ...(e.stampCode ? [el('div', { class: 'small', textContent: 'Stamp ' + e.stampCode, style: 'font-family:ui-monospace,monospace' })] : [])));
+  }
+  box.append(ol);
+}
+
+async function run(action, body) {
+  try {
+    await api('/api/documents/' + selectedId + '/' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await loadList(); await loadDetail({ kind: 'ok', text: 'Done.' });
+  } catch (e) { await loadDetail({ kind: 'err', text: e.message }); }
+}
+
+$('upload').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const form = new FormData(ev.target); form.set('SubmittedBy', actor());
+  try {
+    const d = await api('/api/documents', { method: 'POST', body: form });
+    ev.target.reset(); selectedId = d.id;
+    $('uploadMsg').replaceChildren(el('div', { class: 'msg ok', textContent: 'Uploaded.' }));
+    await loadList(); await loadDetail();
+  } catch (e) { $('uploadMsg').replaceChildren(el('div', { class: 'msg err', textContent: e.message })); }
+};
+
+const syncName = () => { $('submitterName').textContent = actor() || '…'; };
+$('actor').oninput = syncName; syncName();
+for (const id of ['fStatus', 'fCategory']) $(id).onchange = loadList;
+$('fSearch').oninput = () => { clearTimeout(window.__t); window.__t = setTimeout(loadList, 250); };
+loadList();
+</script>
+</body>
+</html>
